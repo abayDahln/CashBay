@@ -53,7 +53,12 @@ class TransactionProvider extends ChangeNotifier {
     try {
       final id = await _repository.insertTransaction(transaction);
       if (id > 0) {
-        _transactions.insert(0, transaction.copyWith(id: id));
+        // Replace the list (not mutate it) so listeners that compare list
+        // identity — e.g. the dashboard month totals — notice the change.
+        _transactions = [
+          transaction.copyWith(id: id),
+          ..._transactions,
+        ];
         await _walletRepository.recalculateWalletBalance(transaction.walletId);
         if (transaction.type == 'transfer' && transaction.toWalletId != null) {
           await _walletRepository.recalculateWalletBalance(transaction.toWalletId!);
@@ -79,7 +84,9 @@ class TransactionProvider extends ChangeNotifier {
       final result = await _repository.updateTransaction(transaction);
       if (result > 0) {
         final index = _transactions.indexWhere((t) => t.id == transaction.id);
-        if (index != -1) _transactions[index] = transaction;
+        if (index != -1) {
+          _transactions = [..._transactions]..[index] = transaction;
+        }
         // The wallet (or transfer pair) may have changed, so recalculate
         // every wallet to keep balances correct.
         await _walletRepository.recalculateAllBalances();
@@ -103,7 +110,7 @@ class TransactionProvider extends ChangeNotifier {
     try {
       final result = await _repository.deleteTransaction(id);
       if (result > 0) {
-        _transactions.removeWhere((t) => t.id == id);
+        _transactions = [..._transactions]..removeWhere((t) => t.id == id);
         return true;
       }
       return false;
@@ -124,7 +131,7 @@ class TransactionProvider extends ChangeNotifier {
     try {
       final result = await _repository.softDeleteTransaction(id);
       if (result > 0) {
-        _transactions.removeWhere((t) => t.id == id);
+        _transactions = [..._transactions]..removeWhere((t) => t.id == id);
         return true;
       }
       return false;
@@ -156,12 +163,13 @@ class TransactionProvider extends ChangeNotifier {
       if (result > 0) {
         final index = _transactions.indexWhere((t) => t.id == id);
         if (index != -1) {
-          _transactions[index] = _transactions[index].copyWith(
-            description: description,
-            note: note,
-            attachmentPath: attachmentPath,
-            date: date,
-          );
+          _transactions = [..._transactions]
+            ..[index] = _transactions[index].copyWith(
+              description: description,
+              note: note,
+              attachmentPath: attachmentPath,
+              date: date,
+            );
         }
         return true;
       }

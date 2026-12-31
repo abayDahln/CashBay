@@ -27,6 +27,7 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   int _selectedIndex = 0;
+
   /// Type filter to hand to [HistoryScreen] when it first builds (the state
   /// does not exist yet, so [HistoryScreenState.setTypeFilter] cannot be used).
   String? _historyFilter;
@@ -261,10 +262,13 @@ class DashboardHomeState extends State<_DashboardHome> {
               child: _TagihanCard(
                 title: t.titipanSaya,
                 amount: provider.totalActiveDebt,
-                onTap: () => Navigator.push(
-                  context,
-                  fadeSlideRoute(const DebtsScreen(initialTab: 0)),
-                ),
+                onTap: () async {
+                  await Navigator.push(
+                    context,
+                    fadeSlideRoute(const DebtsScreen(initialTab: 0)),
+                  );
+                  if (mounted) await _onRefresh();
+                },
               ),
             ),
             const SizedBox(width: 8),
@@ -272,10 +276,13 @@ class DashboardHomeState extends State<_DashboardHome> {
               child: _TagihanCard(
                 title: t.titipanOrang,
                 amount: provider.totalActiveReceivable,
-                onTap: () => Navigator.push(
-                  context,
-                  fadeSlideRoute(const DebtsScreen(initialTab: 1)),
-                ),
+                onTap: () async {
+                  await Navigator.push(
+                    context,
+                    fadeSlideRoute(const DebtsScreen(initialTab: 1)),
+                  );
+                  if (mounted) await _onRefresh();
+                },
               ),
             ),
           ],
@@ -398,69 +405,69 @@ class _WelcomeHeader extends StatelessWidget {
         color: scheme.surface,
         child: Stack(
           children: [
-          // Banner painted as the background of the whole header so there is no
-          // Column boundary where a hairline seam could show while scrolling.
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: topInset + 72,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                // The asset's alpha fades its lower edge into the surface.
-                // The PNG is a light, low-saturation texture, so the muted M3
-                // light `primary` reads as a washed-out grey on the pale
-                // surface; the light theme tints with the saturated user seed
-                // instead. The dark theme keeps the scheme's light primary.
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    image: DecorationImage(
-                      image: const AssetImage(
-                        'public/batik_pattern_transparent.png',
-                      ),
-                      fit: BoxFit.cover,
-                      alignment: const Alignment(0, 0.6),
-                      colorFilter: _batikTintFilter(
-                        Theme.of(context).brightness == Brightness.light
-                            ? context
-                                  .watch<ThemePreferencesProvider>()
-                                  .seedColor
-                            : scheme.primary,
+            // Banner painted as the background of the whole header so there is no
+            // Column boundary where a hairline seam could show while scrolling.
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: topInset + 72,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // The asset's alpha fades its lower edge into the surface.
+                  // The PNG is a light, low-saturation texture, so the muted M3
+                  // light `primary` reads as a washed-out grey on the pale
+                  // surface; the light theme tints with the saturated user seed
+                  // instead. The dark theme keeps the scheme's light primary.
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      image: DecorationImage(
+                        image: const AssetImage(
+                          'public/batik_pattern_transparent.png',
+                        ),
+                        fit: BoxFit.cover,
+                        alignment: const Alignment(0, 0.6),
+                        colorFilter: _batikTintFilter(
+                          Theme.of(context).brightness == Brightness.light
+                              ? context
+                                    .watch<ThemePreferencesProvider>()
+                                    .seedColor
+                              : scheme.primary,
+                        ),
                       ),
                     ),
                   ),
+                ],
+              ),
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(height: topInset + 72),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        greeting,
+                        style: text.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        t.welcomeSubtitle,
+                        style: text.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
-            ),
-          ),
-            Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(height: topInset + 72),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      greeting,
-                      style: text.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      t.welcomeSubtitle,
-                      style: text.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
             ),
           ],
         ),

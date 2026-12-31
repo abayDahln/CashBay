@@ -124,6 +124,28 @@ class TransactionRepository {
     return loaded.first;
   }
 
+  /// Distinct non-titipan descriptions for [type], newest first, used as
+  /// input suggestions. Case-insensitive duplicates keep the newest casing.
+  Future<List<String>> getRecentDescriptions(String type) async {
+    final db = await _db.database;
+    final rows = await db.query(
+      'transactions',
+      columns: ['description'],
+      where: "type = ? AND is_deleted = 0 AND is_titipan = 0 "
+          "AND description IS NOT NULL AND TRIM(description) != ''",
+      whereArgs: [type],
+      orderBy: 'date DESC, created_at DESC',
+    );
+    final seen = <String>{};
+    final values = <String>[];
+    for (final row in rows) {
+      final value = (row['description'] as String?)?.trim() ?? '';
+      if (value.isEmpty) continue;
+      if (seen.add(value.toLowerCase())) values.add(value);
+    }
+    return values;
+  }
+
   Future<int> insertTransaction(Transaction transaction) async {
     final db = await _db.database;
     final id = await db.insert('transactions', transaction.toMap());

@@ -11,7 +11,9 @@ import '../../../../core/utils/formatters.dart'
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../data/models/transaction.dart';
+import '../../data/repositories/transaction_repository.dart';
 import '../../../debts/data/models/debt.dart';
+import '../../../debts/data/repositories/debt_repository.dart';
 import '../providers/transaction_provider.dart';
 import '../../../debts/presentation/providers/debt_provider.dart';
 import '../../../dashboard/data/models/wallet.dart';
@@ -42,7 +44,7 @@ DateTime _calculateDueDate(DateTime from, DueDatePreset preset) {
 
 class AddTransactionScreen extends StatefulWidget {
   /// Which type chip is preselected ('income' | 'expense' | 'tagihan' |
-  /// 'transfer'). Defaults to 'income'.
+  /// 'transfer'). Defaults to 'expense'.
   final String initialType;
 
   /// Which titipan direction is preselected ('debt' | 'receivable') when
@@ -51,7 +53,7 @@ class AddTransactionScreen extends StatefulWidget {
 
   const AddTransactionScreen({
     super.key,
-    this.initialType = 'income',
+    this.initialType = 'expense',
     this.initialDebtDirection = 'debt',
   });
 
@@ -68,7 +70,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   final _billNameController = TextEditingController();
   final _typeScrollController = ScrollController();
 
-  String _transactionType = 'income';  String _debtDirection = 'debt';
+  String _transactionType = 'expense';
+  String _debtDirection = 'debt';
   String _paymentMethod = 'cash';
   final Set<int> _selectedCategoryIds = {};
   DateTime _selectedDate = DateTime.now();
@@ -79,6 +82,14 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   bool _submitted = false;
   String? _attachmentPath;
   final ImagePicker _picker = ImagePicker();
+
+  // History-based input suggestions, loaded once when the screen opens.
+  List<String> _incomeDescriptions = const [];
+  List<String> _expenseDescriptions = const [];
+  List<String> _transferDescriptions = const [];
+  List<String> _billNames = const [];
+  List<String> _debtPersonNames = const [];
+  List<String> _receivablePersonNames = const [];
 
   bool get _isTagihan => _transactionType == 'tagihan';
   bool get _isTransfer => _transactionType == 'transfer';
@@ -106,6 +117,29 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         categoryProvider.expenseCategories.isEmpty) {
       await categoryProvider.loadCategories();
     }
+    await _loadSuggestions();
+  }
+
+  Future<void> _loadSuggestions() async {
+    final txnRepo = TransactionRepository();
+    final debtRepo = DebtRepository();
+    final results = await Future.wait([
+      txnRepo.getRecentDescriptions('income'),
+      txnRepo.getRecentDescriptions('expense'),
+      txnRepo.getRecentDescriptions('transfer'),
+      debtRepo.getRecentBillNames(),
+      debtRepo.getRecentPersonNames('debt'),
+      debtRepo.getRecentPersonNames('receivable'),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _incomeDescriptions = results[0];
+      _expenseDescriptions = results[1];
+      _transferDescriptions = results[2];
+      _billNames = results[3];
+      _debtPersonNames = results[4];
+      _receivablePersonNames = results[5];
+    });
   }
 
   @override
@@ -271,8 +305,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   Widget _buildTypeSelector() {
     final t = L.of(context);
     final types = <(String, IconData, String)>[
-      ('income', Icons.south, t.income),
       ('expense', Icons.north, t.expense),
+      ('income', Icons.south, t.income),
       ('tagihan', Icons.receipt_long, t.titipan),
       ('transfer', Icons.swap_horiz, t.transfer),
     ];
@@ -377,8 +411,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
             selected: {_debtDirection},
             showSelectedIcon: false,
             style: SegmentedButton.styleFrom(
-              minimumSize: const Size.fromHeight(60),
-              maximumSize: const Size.fromHeight(60),
+              minimumSize: const Size(0, 56),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(AppTheme.radiusMd),
               ),
@@ -395,12 +429,19 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final hasValue = _amountValue > 0;
-    // Five equal-width chips in one row. In transfer mode the last one is
-    // "All" (moves the whole source-wallet balance) instead of +200rb.
-    const quickAmounts = <int>[10000, 20000, 50000, 100000];
-    final source = _isTransfer
-        ? _walletOfType(wallets, _paymentMethod)
-        : null;
+    // Quick-add chips scroll horizontally; in transfer mode "All" (moves the
+    // whole source-wallet balance) replaces +200rb at the end.
+    const quickAmounts = <int>[
+      500,
+      1000,
+      2000,
+      5000,
+      10000,
+      20000,
+      50000,
+      100000,
+    ];
+    final source = _isTransfer ? _walletOfType(wallets, _paymentMethod) : null;
     final canUseAll = source != null && source.balance > 0;
     return Column(
       children: [
@@ -440,13 +481,19 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           ),
         ],
         const SizedBox(height: 12),
-        Row(
-          spacing: 8,
-          children: [
-            for (final amount in quickAmounts)
-              Expanded(child: _quickAmountChip('+${CurrencyFormatter.formatShort(amount.toDouble())}', () => _setAmount(_amountValue + amount))),
-            Expanded(
-              child: _isTransfer
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final amount in quickAmounts)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: _quickAmountChip(
+                    '+${CurrencyFormatter.formatShort(amount.toDouble())}',
+                    () => _setAmount(_amountValue + amount),
+                  ),
+                ),
+              _isTransfer
                   ? _quickAmountChip(
                       t.allBalance,
                       canUseAll ? () => _setAmount(source.balance) : null,
@@ -455,28 +502,22 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                       '+${CurrencyFormatter.formatShort(200000)}',
                       () => _setAmount(_amountValue + 200000),
                     ),
-            ),
-          ],
+            ],
+          ),
         ),
       ],
     );
   }
 
-  Widget _quickAmountChip(String label, VoidCallback? onTap) => SizedBox(
-    width: double.infinity,
-    child: ChoiceChip(
-      label: SizedBox(
-        width: double.infinity,
-        child: Text(label, maxLines: 1, textAlign: TextAlign.center),
-      ),
-      visualDensity: VisualDensity.compact,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      labelPadding: EdgeInsets.zero,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      tooltip: onTap == null ? null : label,
-      selected: false,
-      onSelected: onTap == null ? null : (_) => onTap(),
-    ),
+  Widget _quickAmountChip(String label, VoidCallback? onTap) => ChoiceChip(
+    label: Text(label, maxLines: 1),
+    visualDensity: VisualDensity.compact,
+    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+    padding: const EdgeInsets.symmetric(horizontal: 6),
+    tooltip: onTap == null ? null : label,
+    selected: false,
+    onSelected: onTap == null ? null : (_) => onTap(),
   );
 
   Widget _buildCategoryPicker(CategoryProvider provider) {
@@ -555,7 +596,12 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
 
     final trimmed = name.trim();
     final err =
-        InputValidation.name(trimmed, t.tagName, max: InputValidation.maxCategory, l10n: t) ??
+        InputValidation.name(
+          trimmed,
+          t.tagName,
+          max: InputValidation.maxCategory,
+          l10n: t,
+        ) ??
         provider.hasCategoryNamed(trimmed, _transactionType, l10n: t);
     if (err != null) {
       ToastWidget.error(context, err);
@@ -574,10 +620,17 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   Widget _buildDescriptionField() {
     final t = L.of(context);
     final isIncome = _transactionType == 'income';
-    return TextFormField(
+    final suggestions = _isTransfer
+        ? _transferDescriptions
+        : isIncome
+        ? _incomeDescriptions
+        : _expenseDescriptions;
+    return SuggestionField(
       controller: _descriptionController,
+      suggestions: suggestions,
       textCapitalization: TextCapitalization.sentences,
       textInputAction: TextInputAction.next,
+      maxLength: InputValidation.maxDescription,
       decoration: InputDecoration(
         labelText: _isTransfer
             ? t.descriptionTransfer
@@ -591,7 +644,6 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
             : t.descriptionHintExpense,
         prefixIcon: const Icon(Icons.edit_note),
       ),
-      maxLength: InputValidation.maxDescription,
       validator: (v) => InputValidation.maxLength(
         v,
         t.description,
@@ -679,19 +731,27 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               ButtonSegment(
                 value: 'cash',
                 icon: const Icon(Icons.payments_outlined),
-                label: Text(t.cash),
+                label: Text(
+                  t.cash,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
               ButtonSegment(
                 value: 'ewallet',
                 icon: const Icon(Icons.phone_android),
-                label: Text(t.ewallet),
+                label: Text(
+                  t.ewallet,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ],
             selected: {_paymentMethod},
             showSelectedIcon: false,
             style: SegmentedButton.styleFrom(
-              minimumSize: const Size.fromHeight(60),
-              maximumSize: const Size.fromHeight(60),
+              minimumSize: const Size(0, 56),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(AppTheme.radiusMd),
               ),
@@ -717,16 +777,17 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
 
   Widget _buildBillNameField() {
     final t = L.of(context);
-    return TextFormField(
+    return SuggestionField(
       controller: _billNameController,
+      suggestions: _billNames,
       textCapitalization: TextCapitalization.sentences,
       textInputAction: TextInputAction.next,
+      maxLength: InputValidation.maxBillName,
       decoration: InputDecoration(
         labelText: t.titipanName,
         hintText: t.titipanNameHint,
         prefixIcon: const Icon(Icons.description_outlined),
       ),
-      maxLength: InputValidation.maxBillName,
       validator: (v) => InputValidation.maxLength(
         v,
         t.titipanName,
@@ -739,18 +800,23 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   Widget _buildPersonNameField() {
     final t = L.of(context);
     final isDebt = _debtDirection == 'debt';
-    return TextFormField(
+    return SuggestionField(
       controller: _personNameController,
+      suggestions: isDebt ? _debtPersonNames : _receivablePersonNames,
       textCapitalization: TextCapitalization.words,
       textInputAction: TextInputAction.next,
+      maxLength: InputValidation.maxPersonName,
       decoration: InputDecoration(
         labelText: isDebt ? t.titipanReceiver : t.titipanGiver,
         hintText: isDebt ? t.titipanReceiverHint : t.titipanGiverHint,
         prefixIcon: const Icon(Icons.person_outline),
       ),
-      maxLength: InputValidation.maxPersonName,
-      validator: (v) =>
-          InputValidation.name(v, t.nameLabel, max: InputValidation.maxPersonName, l10n: t),
+      validator: (v) => InputValidation.name(
+        v,
+        t.nameLabel,
+        max: InputValidation.maxPersonName,
+        l10n: t,
+      ),
     );
   }
 
@@ -909,8 +975,12 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         hintText: _isTagihan ? t.noteHintTitipan : t.noteHint,
         alignLabelWithHint: true,
       ),
-      validator: (v) =>
-          InputValidation.maxLength(v, t.note, InputValidation.maxNote, l10n: t),
+      validator: (v) => InputValidation.maxLength(
+        v,
+        t.note,
+        InputValidation.maxNote,
+        l10n: t,
+      ),
     );
   }
 

@@ -8,5 +8,6 @@ export 'nominal_text.dart';
 export 'app_card.dart';
 export 'page_transition.dart';
 export 'slide_indexed_stack.dart';
+export 'suggestion_field.dart';
 export 'transaction_tile.dart';
 export 'toast_widget.dart';

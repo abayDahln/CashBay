@@ -126,8 +126,7 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
     return Icons.north;
   }
 
-  String get _paymentMethodLabel =>
-      _transaction.paymentMethod == 'ewallet'
+  String get _paymentMethodLabel => _transaction.paymentMethod == 'ewallet'
       ? L.of(context).ewallet
       : L.of(context).cash;
 
@@ -150,7 +149,10 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
     if (ids.isEmpty) return const [];
     final provider = context.watch<CategoryProvider>();
     final names = {
-      for (final c in [...provider.incomeCategories, ...provider.expenseCategories])
+      for (final c in [
+        ...provider.incomeCategories,
+        ...provider.expenseCategories,
+      ])
         c.id: c.name,
     };
     return ids.map((id) => names[id]).whereType<String>().toList();
@@ -164,8 +166,7 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
     // Matches the list tiles: titipan amber, its return legs green, else the
     // finance role of the amount.
     final iconColor =
-        _transaction.isPembayaranTagihan ||
-            _transaction.isPenerimaanTagihan
+        _transaction.isPembayaranTagihan || _transaction.isPenerimaanTagihan
         ? finance.income
         : _transaction.isTagihan
         ? finance.titipan
@@ -274,7 +275,9 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
             t.dueDateLabel,
             Text(_formatDate(_debt!.dueDate!), style: _valueStyle),
           ),
-      ] else if (!isMainTagihan && !_transaction.isTagihanRelated && description.isNotEmpty)
+      ] else if (!isMainTagihan &&
+          !_transaction.isTagihanRelated &&
+          description.isNotEmpty)
         _detailRow(
           _isIncome ? Icons.savings_outlined : Icons.notes_outlined,
           _isIncome ? t.descriptionIncome : t.description,
@@ -340,7 +343,9 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
 
   TextStyle get _valueStyle {
     final text = Theme.of(context).textTheme;
-    return text.bodyMedium!.copyWith(color: Theme.of(context).colorScheme.onSurface);
+    return text.bodyMedium!.copyWith(
+      color: Theme.of(context).colorScheme.onSurface,
+    );
   }
 
   /// "16 Nov 2026 22:24" in the active locale.
@@ -433,6 +438,8 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
     );
     if (updated != null && mounted) {
       setState(() => _transaction = updated);
+      // Person / due date live on the linked debt, so reload it too.
+      await _loadDebt();
     }
   }
 
@@ -683,65 +690,77 @@ class _EditTransactionScreenState extends State<_EditTransactionScreen> {
 
     final description = _trimmedOrNull(_descriptionController);
     final note = _trimmedOrNull(_noteController);
+    // Titipan descriptions are generated; keep the person name inside them
+    // in sync when the person is edited.
+    final personName = _personNameController.text.trim();
+    final titipanDescription =
+        _isTitipan &&
+            personName.isNotEmpty &&
+            _transaction.description != null &&
+            (_transaction.description!.startsWith('Titip keluar') ||
+                _transaction.description!.startsWith('Titip masuk'))
+        ? '${_transaction.description!.startsWith('Titip masuk') ? 'Titip masuk' : 'Titip keluar'} $personName'
+        : description;
     final newAmount = InputValidation.parseAmount(_amountController.text);
     final amountChanged =
-        _canEditAmount &&
-        newAmount != null &&
-        newAmount != _transaction.amount;
+        _canEditAmount && newAmount != null && newAmount != _transaction.amount;
     final walletChanged = _canEditAmount && _walletId != _transaction.walletId;
-    final tagsChanged = !_sameIds(_selectedCategoryIds, _transaction.categoryIds);
+    final tagsChanged = !_sameIds(
+      _selectedCategoryIds,
+      _transaction.categoryIds,
+    );
     final dateChanged = !_date.isAtSameMomentAs(_transaction.date);
-    final metaChanged =
-        (description != null && description != _transaction.description) ||
-        (note != null && note != _transaction.note) ||
-        _newAttachmentPath != null ||
-        dateChanged;
-    final provider = context.read<TransactionProvider>();
-    setState(() => _isSaving = true);
-
-    final Transaction updated;
-    bool success;
-    if (amountChanged || walletChanged || tagsChanged) {
-      // Full-row update: a moved amount/wallet also carries description, note,
-      // photo, date and tags (updateTransaction replaces the tag rows). A
-      // tags-only edit must leave amount/wallet untouched, so only forward them
-      // when they are editable for this transaction.
-      updated = _transaction.copyWith(
-        amount: _canEditAmount ? newAmount : _transaction.amount,
-        walletId: _canEditAmount ? _walletId : _transaction.walletId,
-        description: description,
-        note: note,
-        attachmentPath: _newAttachmentPath,
-        date: _date,
-        categoryIds: _selectedCategoryIds.toList(),
-      );
-      success = await provider.updateTransaction(updated);
-    } else if (metaChanged) {
-      updated = _transaction.copyWith(
-        description: description,
-        note: note,
-        attachmentPath: _newAttachmentPath,
-        date: _date,
-      );
-      success = await provider.updateTransactionMetadata(
-        _transaction.id!,
-        description: description,
-        note: note,
-        attachmentPath: _newAttachmentPath,
-        date: _date,
-      );
-    } else {
+    // Compare with empty strings so clearing a description / note counts as a
+    // change too (null == "no value").
+    final descriptionChanged =
+        (titipanDescription ?? '') != (_transaction.description ?? '');
+    final noteChanged = (note ?? '') != (_transaction.note ?? '');
+    final photoChanged = _newAttachmentPath != null;
+    final changed =
+        amountChanged ||
+        walletChanged ||
+        tagsChanged ||
+        dateChanged ||
+        descriptionChanged ||
+        noteChanged ||
+        photoChanged;
+    if (!changed) {
       Navigator.pop(context);
       return;
     }
 
+    final provider = context.read<TransactionProvider>();
+    setState(() => _isSaving = true);
+
+    // One full-row update keeps every column (amount, wallet, date, text,
+    // photo, tags) in sync, including explicitly clearing text fields.
+    final updated = Transaction(
+      id: _transaction.id,
+      type: _transaction.type,
+      amount: _canEditAmount
+          ? (newAmount ?? _transaction.amount)
+          : _transaction.amount,
+      walletId: _canEditAmount
+          ? (_walletId ?? _transaction.walletId)
+          : _transaction.walletId,
+      toWalletId: _transaction.toWalletId,
+      categoryIds: _selectedCategoryIds.toList(),
+      note: note,
+      date: _date,
+      createdAt: _transaction.createdAt,
+      description: titipanDescription,
+      paymentMethod: _transaction.paymentMethod,
+      attachmentPath: _newAttachmentPath ?? _transaction.attachmentPath,
+      isDeleted: _transaction.isDeleted,
+      isTitipan: _transaction.isTitipan,
+    );
+    final success = await provider.updateTransaction(updated);
+
     if (!mounted) return;
-    if (success && _debt != null) {
-      await _saveDebt();
-      if (!mounted) return;
-    }
     if (success) {
-      // Keep the dashboard totals in sync with the new amount/wallet.
+      await _syncLinkedTitipan(note);
+      if (!mounted) return;
+      // Keep the dashboard totals in sync with the new amount/wallet/date.
       await context.read<WalletProvider>().refreshBalances();
       if (!mounted) return;
       ToastWidget.success(context, L.of(context).saved);
@@ -752,17 +771,40 @@ class _EditTransactionScreenState extends State<_EditTransactionScreen> {
     }
   }
 
-  Future<void> _saveDebt() async {
-    final name = _personNameController.text.trim();
-    if (name.isEmpty && _dueDate == null) return;
-    final debt = _debt!;
-    final provider = context.read<DebtProvider>();
-    await provider.updateDebt(
-      debt.copyWith(
+  /// Keeps the titipan row (opening leg) or its payment row (return leg) in
+  /// sync with the transaction that was just edited.
+  Future<void> _syncLinkedTitipan(String? note) async {
+    final repo = DebtRepository();
+    if (_debt != null) {
+      final debt = _debt!;
+      final name = _personNameController.text.trim();
+      final updatedDebt = Debt(
+        id: debt.id,
+        type: debt.type,
         personName: name.isEmpty ? debt.personName : name,
+        amount: debt.amount,
+        remainingAmount: debt.remainingAmount,
+        walletId: debt.walletId,
+        status: debt.status,
+        note: note,
+        date: _date,
+        billName: debt.billName,
         dueDate: _dueDate,
-      ),
-    );
+        reminderEnabled: debt.reminderEnabled,
+        paymentMethod: debt.paymentMethod,
+        attachmentPath: _newAttachmentPath == ''
+            ? null
+            : (_newAttachmentPath ?? debt.attachmentPath),
+        openTxnId: debt.openTxnId,
+      );
+      await context.read<DebtProvider>().updateDebt(updatedDebt);
+      if (mounted) setState(() => _debt = updatedDebt);
+    } else if (_transaction.isPembayaranTagihan && _transaction.id != null) {
+      final payment = await repo.getPaymentByTxnId(_transaction.id!);
+      if (payment != null) {
+        await repo.updateDebtPayment(payment.copyWith(date: _date));
+      }
+    }
   }
 
   Widget _buildDateField() {
@@ -951,8 +993,8 @@ class _EditTransactionScreenState extends State<_EditTransactionScreen> {
                     textInputAction: TextInputAction.next,
                     decoration: InputDecoration(
                       labelText: _transaction.type == 'income'
-                        ? t.descriptionIncome
-                        : t.description,
+                          ? t.descriptionIncome
+                          : t.description,
                       prefixIcon: const Icon(Icons.edit_note),
                     ),
                     validator: (v) => InputValidation.maxLength(
@@ -1006,9 +1048,7 @@ class _EditTransactionScreenState extends State<_EditTransactionScreen> {
                   onRemove: () => setState(() {
                     // A new pick is discarded (null); a saved photo is marked
                     // for removal with an empty path.
-                    _newAttachmentPath = _newAttachmentPath == null
-                        ? ''
-                        : null;
+                    _newAttachmentPath = _newAttachmentPath == null ? '' : null;
                   }),
                 ),
               ]),

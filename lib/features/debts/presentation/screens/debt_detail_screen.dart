@@ -7,6 +7,7 @@ import '../../data/models/debt.dart';
 import '../../data/models/debt_payment.dart';
 import '../providers/debt_provider.dart';
 import '../../../dashboard/presentation/providers/wallet_provider.dart';
+import '../../../transactions/presentation/providers/transaction_provider.dart';
 import 'debts_screen.dart' show DebtStatusBadge, titipanProgressColor;
 import '../../../../l10n/app_localizations.dart';
 
@@ -232,7 +233,11 @@ class _DebtDetailScreenState extends State<DebtDetailScreen> {
         .firstOrNull;
 
     final rows = <Widget>[
-      _buildInfoRow(Icons.calendar_today_outlined, t.date, DateFormatter.formatDate(_debt.date)),
+      _buildInfoRow(
+        Icons.calendar_today_outlined,
+        t.date,
+        DateFormatter.formatDate(_debt.date),
+      ),
       if (_debt.dueDate != null)
         _buildInfoRow(
           Icons.event_outlined,
@@ -416,9 +421,9 @@ class _DebtDetailScreenState extends State<DebtDetailScreen> {
         ].join(' • '),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: scheme.onSurfaceVariant,
-        ),
+        style: Theme.of(
+          context,
+        ).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
       ),
       trailing: const Icon(Icons.edit_outlined, size: 18),
     );
@@ -457,10 +462,11 @@ class _DebtDetailScreenState extends State<DebtDetailScreen> {
       ...provider.receivables,
     ].where((d) => d.id == _debt.id).firstOrNull;
     if (updated != null) setState(() => _debt = updated);
-    ToastWidget.success(
-      context,
-      L.of(context).returnRecorded,
-    );
+    // A return leg inserts a transaction; keep the cached transaction list
+    // in sync so History and dashboard recents show it immediately.
+    await context.read<TransactionProvider>().loadTransactions(limit: 10);
+    if (!mounted) return;
+    ToastWidget.success(context, L.of(context).returnRecorded);
   }
 
   Future<void> _editOpeningLeg() async {
@@ -496,7 +502,11 @@ class _DebtDetailScreenState extends State<DebtDetailScreen> {
     await _reloadDebt();
     if (!mounted) return;
     await context.read<WalletProvider>().refreshBalances();
-    if (mounted) ToastWidget.success(context, L.of(context).titipanAmountUpdated);
+    if (!mounted) return;
+    await context.read<TransactionProvider>().loadTransactions(limit: 10);
+    if (mounted) {
+      ToastWidget.success(context, L.of(context).titipanAmountUpdated);
+    }
   }
 
   Future<void> _editReturnLeg(DebtPayment payment) async {
@@ -512,7 +522,8 @@ class _DebtDetailScreenState extends State<DebtDetailScreen> {
         initialWalletId: payment.walletId,
         hint: t.maxReturn(
           CurrencyFormatter.format(
-            _debt.amount - (_debt.amount - _debt.remainingAmount - payment.amount),
+            _debt.amount -
+                (_debt.amount - _debt.remainingAmount - payment.amount),
           ),
         ),
       ),
@@ -536,6 +547,8 @@ class _DebtDetailScreenState extends State<DebtDetailScreen> {
     await _reloadDebt();
     if (!mounted) return;
     await context.read<WalletProvider>().refreshBalances();
+    if (!mounted) return;
+    await context.read<TransactionProvider>().loadTransactions(limit: 10);
     if (mounted) ToastWidget.success(context, L.of(context).returnUpdated);
   }
 
@@ -723,9 +736,9 @@ class _AddPaymentSheetState extends State<_AddPaymentSheet> {
       v,
       max: _debt.remainingAmount,
       l10n: L.of(context),
-      maxMessage: L.of(context).exceedsRemaining(
-        CurrencyFormatter.format(_debt.remainingAmount),
-      ),
+      maxMessage: L
+          .of(context)
+          .exceedsRemaining(CurrencyFormatter.format(_debt.remainingAmount)),
     );
   }
 

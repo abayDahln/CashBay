@@ -72,6 +72,59 @@ class DebtRepository {
     return Debt.fromMap(maps.first);
   }
 
+  /// Distinct non-empty titipan names, newest first, for input suggestions.
+  Future<List<String>> getRecentBillNames() async {
+    final db = await _db.database;
+    final rows = await db.query(
+      'debts',
+      columns: ['bill_name'],
+      where: "bill_name IS NOT NULL AND TRIM(bill_name) != ''",
+      orderBy: 'date DESC',
+    );
+    final seen = <String>{};
+    final values = <String>[];
+    for (final row in rows) {
+      final value = (row['bill_name'] as String?)?.trim() ?? '';
+      if (value.isEmpty) continue;
+      if (seen.add(value.toLowerCase())) values.add(value);
+    }
+    return values;
+  }
+
+  /// Distinct person names for titipan [type] ('debt' | 'receivable'), newest
+  /// first, for input suggestions.
+  Future<List<String>> getRecentPersonNames(String type) async {
+    final db = await _db.database;
+    final rows = await db.query(
+      'debts',
+      columns: ['person_name'],
+      where: "type = ? AND person_name IS NOT NULL AND TRIM(person_name) != ''",
+      whereArgs: [type],
+      orderBy: 'date DESC',
+    );
+    final seen = <String>{};
+    final values = <String>[];
+    for (final row in rows) {
+      final value = (row['person_name'] as String?)?.trim() ?? '';
+      if (value.isEmpty) continue;
+      if (seen.add(value.toLowerCase())) values.add(value);
+    }
+    return values;
+  }
+
+  /// The return payment whose transaction leg is [txnId], if any.
+  Future<DebtPayment?> getPaymentByTxnId(int txnId) async {
+    final db = await _db.database;
+    final maps = await db.query(
+      'debt_payments',
+      where: 'txn_id = ?',
+      whereArgs: [txnId],
+      limit: 1,
+    );
+    if (maps.isEmpty) return null;
+    return DebtPayment.fromMap(maps.first);
+  }
+
   Future<int> insertDebt(Debt debt) async {
     final db = await _db.database;
     return await db.insert('debts', debt.toMap());

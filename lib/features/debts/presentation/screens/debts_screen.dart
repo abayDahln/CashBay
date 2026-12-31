@@ -7,6 +7,7 @@ import '../../../../core/widgets/widgets.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../data/models/debt.dart';
 import '../../../transactions/presentation/screens/add_transaction_screen.dart';
+import '../../../transactions/presentation/providers/transaction_provider.dart';
 import '../../../dashboard/presentation/providers/wallet_provider.dart';
 import '../providers/debt_provider.dart';
 import 'debt_detail_screen.dart';
@@ -485,9 +486,7 @@ class _DebtsScreenState extends State<DebtsScreen>
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final due = debt.dueDate;
-    final dueDay = due == null
-        ? null
-        : DateTime(due.year, due.month, due.day);
+    final dueDay = due == null ? null : DateTime(due.year, due.month, due.day);
     final isOverdue = !isPaid && dueDay != null && dueDay.isBefore(today);
     // Warn a week out, so the deadline is not a surprise.
     final isDueSoon =
@@ -645,14 +644,20 @@ class _DebtsScreenState extends State<DebtsScreen>
       await context.read<DebtProvider>().loadAllDebts();
       if (!mounted) return;
       await context.read<WalletProvider>().refreshBalances();
+      if (!mounted) return;
+      // The opening leg is a transaction too; refresh the cached list.
+      await context.read<TransactionProvider>().loadTransactions(limit: 10);
     }
   }
 }
 
 /// Progress colour for a titipan: red when barely paid, amber in the middle,
 /// green near/at completion.
-Color titipanProgressColor(double ratio, FinanceColors finance, ColorScheme scheme) =>
-    ratio >= 0.75
+Color titipanProgressColor(
+  double ratio,
+  FinanceColors finance,
+  ColorScheme scheme,
+) => ratio >= 0.75
     ? finance.income
     : ratio >= 0.34
     ? finance.titipan
