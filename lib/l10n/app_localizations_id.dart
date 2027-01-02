@@ -480,6 +480,9 @@ class LId extends L {
   String get editTransaction => 'Ubah Transaksi';
 
   @override
+  String get transactionType => 'Tipe Transaksi';
+
+  @override
   String get deleteTransaction => 'Hapus Transaksi';
 
   @override
@@ -948,6 +951,36 @@ class LId extends L {
 
   @override
   String get importSub => 'Pulihkan dari file backup';
+
+  @override
+  String get autoBackup => 'Backup Otomatis';
+
+  @override
+  String get autoBackupSwitch => 'Backup harian';
+
+  @override
+  String get autoBackupSub =>
+      'Salin seluruh data ke folder backup setiap 24 jam';
+
+  @override
+  String get backupFolder => 'Folder Backup';
+
+  @override
+  String get backupFolderSub => 'Pilih folder tujuan (mis. Documents/CashBay)';
+
+  @override
+  String get backupNow => 'Backup Sekarang';
+
+  @override
+  String get backupNowSub => 'Buat file backup terbaru';
+
+  @override
+  String get backupNever => 'Belum pernah backup';
+
+  @override
+  String backupLastAt(String when) {
+    return 'Terakhir: $when';
+  }
 
   @override
   String get deleteAllData => 'Hapus Semua Data';

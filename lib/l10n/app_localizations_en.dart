@@ -478,6 +478,9 @@ class LEn extends L {
   String get editTransaction => 'Edit Transaction';
 
   @override
+  String get transactionType => 'Transaction Type';
+
+  @override
   String get deleteTransaction => 'Delete Transaction';
 
   @override
@@ -948,6 +951,37 @@ class LEn extends L {
 
   @override
   String get importSub => 'Restore from a backup file';
+
+  @override
+  String get autoBackup => 'Automatic Backup';
+
+  @override
+  String get autoBackupSwitch => 'Daily backup';
+
+  @override
+  String get autoBackupSub =>
+      'Copy all data to the backup folder every 24 hours';
+
+  @override
+  String get backupFolder => 'Backup Folder';
+
+  @override
+  String get backupFolderSub =>
+      'Choose the destination folder (e.g. Documents/CashBay)';
+
+  @override
+  String get backupNow => 'Back Up Now';
+
+  @override
+  String get backupNowSub => 'Create a fresh backup file';
+
+  @override
+  String get backupNever => 'No backup yet';
+
+  @override
+  String backupLastAt(String when) {
+    return 'Last: $when';
+  }
 
   @override
   String get deleteAllData => 'Delete All Data';

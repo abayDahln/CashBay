@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform, File, Directory;
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -6,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'app.dart';
+import 'core/services/auto_backup_service.dart';
 import 'core/services/notification_service.dart';
 import 'core/theme/locale_provider.dart';
 import 'core/theme/theme_preferences_provider.dart';
@@ -55,4 +57,6 @@ Future<void> main() async {
       localeProvider: localeProvider,
     ),
   );
+  // Daily backup is best-effort and must never block or crash startup.
+  unawaited(AutoBackupService().runIfDue());
 }

@@ -5,6 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/theme/theme_preferences_provider.dart';
 import '../../../../core/database/app_database.dart';
+import '../../../../core/services/auto_backup_service.dart';
+import '../../../../core/utils/formatters.dart' show DateFormatter;
+import '../../data/backup.dart';
 import '../../../../core/theme/locale_provider.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../../../l10n/app_localizations.dart';
@@ -26,14 +29,6 @@ const _seedSwatches = <({Color color, String label})>[
   (color: Color(0xFF00897B), label: 'Teal'),
 ];
 
-const _backupTables = [
-  'wallets',
-  'categories',
-  'transactions',
-  'debts',
-  'debt_payments',
-];
-
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
@@ -42,11 +37,74 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  final _autoBackup = AutoBackupService();
   bool _isExporting = false;
   bool _isImporting = false;
   bool _isDeleting = false;
+  bool _isBackingUp = false;
+  bool _autoBackupEnabled = false;
+  String? _backupFolder;
+  DateTime? _lastBackupAt;
 
-  bool get _isBusy => _isExporting || _isImporting || _isDeleting;
+  bool get _isBusy =>
+      _isExporting || _isImporting || _isDeleting || _isBackingUp;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAutoBackup();
+  }
+
+  Future<void> _loadAutoBackup() async {
+    final enabled = await _autoBackup.isEnabled();
+    final folder = await _autoBackup.folderLabel();
+    final last = await _autoBackup.lastBackupAt();
+    if (!mounted) return;
+    setState(() {
+      _autoBackupEnabled = enabled;
+      _backupFolder = folder;
+      _lastBackupAt = last;
+    });
+  }
+
+  Future<void> _toggleAutoBackup(bool value) async {
+    // Android needs a folder (and its write grant) before daily runs can work.
+    if (value && Platform.isAndroid && _backupFolder == null) {
+      final picked = await _chooseBackupFolder();
+      if (picked == null || !mounted) return; // picker cancelled
+    }
+    await _autoBackup.setEnabled(value);
+    if (mounted) setState(() => _autoBackupEnabled = value);
+  }
+
+  Future<String?> _chooseBackupFolder() async {
+    final picked = await _autoBackup.chooseFolder();
+    if (picked != null && mounted) setState(() => _backupFolder = picked);
+    return picked;
+  }
+
+  Future<void> _backupNow() async {
+    if (Platform.isAndroid && _backupFolder == null) {
+      if (await _chooseBackupFolder() == null) return;
+    }
+    setState(() => _isBackingUp = true);
+    try {
+      final location = await _autoBackup.backupNow();
+      if (!mounted) return;
+      if (location == null) {
+        ToastWidget.error(context, L.of(context).exportFailed(''));
+        return;
+      }
+      setState(() => _lastBackupAt = DateTime.now());
+      ToastWidget.success(context, L.of(context).exportSuccess(location));
+    } catch (e) {
+      if (mounted) {
+        ToastWidget.error(context, L.of(context).exportFailed('$e'));
+      }
+    } finally {
+      if (mounted) setState(() => _isBackingUp = false);
+    }
+  }
 
   Future<void> _setMode(ThemeMode mode) =>
       context.read<ThemePreferencesProvider>().setThemeMode(mode);
@@ -161,21 +219,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() => _isExporting = true);
     try {
       final db = await AppDatabase().database;
-      final wallets = await db.query('wallets');
-      final categories = await db.query('categories');
-      final transactions = await db.query('transactions');
-      final debts = await db.query('debts');
-      final debtPayments = await db.query('debt_payments');
-
-      final exportData = {
-        'version': 1,
-        'exported_at': DateTime.now().toIso8601String(),
-        'wallets': wallets,
-        'categories': categories,
-        'transactions': transactions,
-        'debts': debts,
-        'debt_payments': debtPayments,
-      };
+      final exportData = await exportBackup(db);
 
       final jsonStr = const JsonEncoder.withIndent('  ').convert(exportData);
       final suggested =
@@ -220,9 +264,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final Map<String, dynamic> data;
       try {
         data = json.decode(jsonStr) as Map<String, dynamic>;
-        for (final table in _backupTables) {
-          if (data[table] is! List) throw const FormatException();
-        }
+        validateBackup(data);
       } catch (_) {
         if (mounted) {
           ToastWidget.error(context, L.of(context).importInvalid);
@@ -240,20 +282,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
       setState(() => _isImporting = true);
       final db = await AppDatabase().database;
-      await db.transaction((txn) async {
-        await txn.delete('transaction_tags');
-        await txn.delete('debt_payments');
-        await txn.delete('debts');
-        await txn.delete('transactions');
-        await txn.delete('categories');
-        await txn.delete('wallets');
-
-        for (final table in _backupTables) {
-          for (final row in data[table] as List) {
-            await txn.insert(table, row as Map<String, dynamic>);
-          }
-        }
-      });
+      await restoreBackup(db, data);
       if (!mounted) return;
       // The backup has no wallets only if it was made by an older build;
       // guarantee the defaults so the app stays usable.
@@ -423,6 +452,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
             padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: LinearProgressIndicator(),
           ),
+        const Divider(),
+        _SectionHeader(t.autoBackup),
+        SwitchListTile(
+          secondary: const Icon(Icons.backup_outlined),
+          title: Text(t.autoBackupSwitch),
+          subtitle: Text(t.autoBackupSub),
+          value: _autoBackupEnabled,
+          onChanged: _isBusy ? null : _toggleAutoBackup,
+        ),
+        ListTile(
+          leading: const Icon(Icons.folder_outlined),
+          title: Text(t.backupFolder),
+          subtitle: Text(_backupFolder ?? t.backupFolderSub),
+          trailing: Platform.isAndroid ? const Icon(Icons.chevron_right) : null,
+          enabled: !_isBusy,
+          onTap: Platform.isAndroid ? _chooseBackupFolder : null,
+        ),
+        ListTile(
+          leading: const Icon(Icons.save_alt_outlined),
+          title: Text(t.backupNow),
+          subtitle: Text(
+            _lastBackupAt == null
+                ? t.backupNever
+                : t.backupLastAt(DateFormatter.formatDateTime(_lastBackupAt!)),
+          ),
+          trailing: _isBackingUp ? const _BusyIndicator() : null,
+          enabled: !_isBusy,
+          onTap: _backupNow,
+        ),
         const Divider(),
         _SectionHeader(t.about),
         ListTile(

@@ -10,17 +10,19 @@ import 'animated_balance.dart';
 class TransactionTile extends StatelessWidget {
   final Transaction transaction;
   final VoidCallback? onTap;
-  final bool showChevron;
+
+  /// Shows the payment method under the nominal instead of the subtitle.
+  final bool showMethod;
 
   /// Overrides the default subtitle (the transaction date). History passes the
-  /// time and payment method, since the group header already shows the date.
+  /// time, since the group header already shows the date.
   final String? subtitleOverride;
 
   const TransactionTile({
     super.key,
     required this.transaction,
     this.onTap,
-    this.showChevron = true,
+    this.showMethod = false,
     this.subtitleOverride,
   });
 
@@ -60,18 +62,15 @@ class TransactionTile extends StatelessWidget {
 
     final finance = FinanceColors.of(context);
     final text = Theme.of(context).textTheme;
-    final nominalColor = transaction.isTagihanRelated
-        ? finance.titipan
-        : isTransfer
+    // Nominal sign drives the colour: incoming green, outgoing red, transfer
+    // neutral. Titipan amounts follow the same rule instead of the accent.
+    final nominalColor = isTransfer
         ? finance.transfer
         : isIncome
         ? finance.income
         : finance.expense;
-    // Icon accent per case: titipan amber, its return legs green.
-    final iconColor = transaction.isPembayaranTagihan ||
-            transaction.isPenerimaanTagihan
-        ? finance.income
-        : transaction.isTagihan
+    // Every titipan icon uses the same orange accent, including return legs.
+    final iconColor = transaction.isTagihanRelated
         ? finance.titipan
         : nominalColor;
 
@@ -105,35 +104,33 @@ class TransactionTile extends StatelessWidget {
       ),
       trailing: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 132),
-        child: Row(
+        child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Flexible(
-              child: AnimatedBalance(
-                value: isIncome || isTransfer
-                    ? transaction.amount
-                    : -transaction.amount,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: text.labelLarge?.copyWith(
-                  color: nominalColor,
-                  fontWeight: FontWeight.w600,
-                ),
-                formatter: (value) => CurrencyFormatter.formatWithSign(
-                  value,
-                  // Transfers neither add nor subtract: show the plain nominal.
-                  showPlus: !isTransfer && (isIncome || isTagihan),
-                ),
+            AnimatedBalance(
+              value: isIncome || isTransfer
+                  ? transaction.amount
+                  : -transaction.amount,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: text.labelLarge?.copyWith(
+                color: nominalColor,
+                fontWeight: FontWeight.w600,
+              ),
+              formatter: (value) => CurrencyFormatter.formatWithSign(
+                value,
+                // Transfers neither add nor subtract: show the plain nominal.
+                showPlus: !isTransfer && (isIncome || isTagihan),
               ),
             ),
-            if (showChevron) ...[
-              const SizedBox(width: 4),
-              Icon(
-                Icons.chevron_right,
-                size: 20,
-                color: scheme.onSurfaceVariant,
+            if (showMethod)
+              Text(
+                transaction.paymentMethod == 'ewallet' ? t.ewallet : t.cash,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
-            ],
           ],
         ),
       ),

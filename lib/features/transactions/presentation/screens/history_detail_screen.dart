@@ -163,18 +163,13 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final finance = FinanceColors.of(context);
-    // Matches the list tiles: titipan amber, its return legs green, else the
-    // finance role of the amount.
-    final iconColor =
-        _transaction.isPembayaranTagihan || _transaction.isPenerimaanTagihan
-        ? finance.income
-        : _transaction.isTagihan
+    // All titipan-related icons (opening and return legs) share the same
+    // orange accent as the list tiles.
+    final iconColor = _transaction.isTagihanRelated
         ? finance.titipan
         : finance.forType(_colorType);
-    // Titipan and its return legs all read in the titipan accent.
-    final amountColor = _transaction.isTagihanRelated
-        ? finance.titipan
-        : finance.forType(_colorType);
+    // Nominal keeps the plain income/expense colours: green in, red out.
+    final amountColor = finance.forType(_colorType);
     return AppCard(
       variant: AppCardVariant.outlined,
       padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
@@ -257,7 +252,6 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
     final scheme = Theme.of(context).colorScheme;
     final tagNames = _tagNames();
     final note = _transaction.note?.trim() ?? '';
-    final isEwallet = _transaction.paymentMethod == 'ewallet';
     final description = _transaction.description?.trim() ?? '';
 
     final rows = <Widget>[
@@ -288,12 +282,15 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
         t.date,
         Text(_formatDate(_transaction.date), style: _valueStyle),
       ),
-      _detailRow(
-        Icons.credit_card_outlined,
-        t.method,
-        Text(_paymentMethodLabel, style: _valueStyle),
-      ),
-      if (_isTransfer) ...[
+      // Transfers already name both wallets; every other type gets its method
+      // once, so no "Metode" + "Dompet" duplicate row.
+      if (!_isTransfer)
+        _detailRow(
+          Icons.credit_card_outlined,
+          t.method,
+          Text(_paymentMethodLabel, style: _valueStyle),
+        )
+      else ...[
         _detailRow(
           Icons.wallet_outlined,
           t.sourceWallet,
@@ -304,12 +301,7 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
           t.destinationWallet,
           Text(_walletName(_transaction.toWalletId), style: _valueStyle),
         ),
-      ] else if (isEwallet)
-        _detailRow(
-          Icons.wallet_outlined,
-          t.wallet,
-          Text(sourceWallet, style: _valueStyle),
-        ),
+      ],
       if (note.isNotEmpty)
         _detailRow(
           isMainTagihan ? Icons.notes_outlined : Icons.sticky_note_2_outlined,
@@ -488,9 +480,9 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
   }
 }
 
-/// Full-screen form for editing description, note, amount, wallet, tags and
-/// photo. Mirrors the add-transaction layout, without the type selector.
-/// Pops with the updated [Transaction] on success.
+/// Full-screen form for editing type (income/expense), description, note,
+/// amount, wallet, tags and photo. Pops with the updated [Transaction] on
+/// success.
 class _EditTransactionScreen extends StatefulWidget {
   final Transaction transaction;
   const _EditTransactionScreen({required this.transaction});
@@ -506,6 +498,7 @@ class _EditTransactionScreenState extends State<_EditTransactionScreen> {
   late final TextEditingController _amountController;
   late final TextEditingController _personNameController;
   int? _walletId;
+  late String _type;
   late DateTime _date;
   DateTime? _dueDate;
   Debt? _debt;
@@ -522,9 +515,16 @@ class _EditTransactionScreenState extends State<_EditTransactionScreen> {
 
   bool get _isTitipan => _transaction.isTagihan;
 
+  /// Plain income/expense can flip type; transfers and titipan legs cannot.
+  bool get _canEditType =>
+      !_transaction.isTagihanRelated &&
+      !_transaction.isTitipan &&
+      _transaction.type != 'transfer';
+
   @override
   void initState() {
     super.initState();
+    _type = _transaction.type;
     _descriptionController = TextEditingController(
       text: _transaction.description ?? '',
     );
@@ -562,6 +562,15 @@ class _EditTransactionScreenState extends State<_EditTransactionScreen> {
   String? _trimmedOrNull(TextEditingController c) =>
       c.text.trim().isEmpty ? null : c.text.trim();
 
+  void _changeType(String type) {
+    if (type == _type) return;
+    setState(() {
+      _type = type;
+      // Tags belong to one type, so old-type selections are no longer valid.
+      _selectedCategoryIds.clear();
+    });
+  }
+
   /// Order-insensitive comparison of two id collections.
   bool _sameIds(Set<int> a, List<int> b) =>
       a.length == b.length && b.every(a.contains);
@@ -588,7 +597,7 @@ class _EditTransactionScreenState extends State<_EditTransactionScreen> {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final provider = context.watch<CategoryProvider>();
-    final categories = _transaction.type == 'income'
+    final categories = _type == 'income'
         ? provider.incomeCategories
         : provider.expenseCategories;
     return Column(
@@ -631,7 +640,7 @@ class _EditTransactionScreenState extends State<_EditTransactionScreen> {
   Future<void> _addCustomTag() async {
     final t = L.of(context);
     final provider = context.read<CategoryProvider>();
-    final type = _transaction.type == 'income' ? 'income' : 'expense';
+    final type = _type == 'income' ? 'income' : 'expense';
     final controller = TextEditingController();
     final name = await showDialog<String>(
       context: context,
@@ -689,6 +698,7 @@ class _EditTransactionScreenState extends State<_EditTransactionScreen> {
     if (!_formKey.currentState!.validate()) return;
 
     final description = _trimmedOrNull(_descriptionController);
+    final typeChanged = _type != _transaction.type;
     final note = _trimmedOrNull(_noteController);
     // Titipan descriptions are generated; keep the person name inside them
     // in sync when the person is edited.
@@ -717,6 +727,7 @@ class _EditTransactionScreenState extends State<_EditTransactionScreen> {
     final noteChanged = (note ?? '') != (_transaction.note ?? '');
     final photoChanged = _newAttachmentPath != null;
     final changed =
+        typeChanged ||
         amountChanged ||
         walletChanged ||
         tagsChanged ||
@@ -730,26 +741,39 @@ class _EditTransactionScreenState extends State<_EditTransactionScreen> {
     }
 
     final provider = context.read<TransactionProvider>();
+    final wallets = context.read<WalletProvider>().wallets;
+    final walletId = _canEditAmount
+        ? (_walletId ?? _transaction.walletId)
+        : _transaction.walletId;
+    // The payment method follows the chosen wallet so history and detail views
+    // never show the old Cash/E-Wallet label after the wallet changes.
+    var paymentMethod = _transaction.paymentMethod;
+    if (_canEditAmount) {
+      for (final w in wallets) {
+        if (w.id == walletId) {
+          paymentMethod = w.type;
+          break;
+        }
+      }
+    }
     setState(() => _isSaving = true);
 
     // One full-row update keeps every column (amount, wallet, date, text,
     // photo, tags) in sync, including explicitly clearing text fields.
     final updated = Transaction(
       id: _transaction.id,
-      type: _transaction.type,
+      type: _type,
       amount: _canEditAmount
           ? (newAmount ?? _transaction.amount)
           : _transaction.amount,
-      walletId: _canEditAmount
-          ? (_walletId ?? _transaction.walletId)
-          : _transaction.walletId,
+      walletId: walletId,
       toWalletId: _transaction.toWalletId,
       categoryIds: _selectedCategoryIds.toList(),
       note: note,
       date: _date,
       createdAt: _transaction.createdAt,
       description: titipanDescription,
-      paymentMethod: _transaction.paymentMethod,
+      paymentMethod: paymentMethod,
       attachmentPath: _newAttachmentPath ?? _transaction.attachmentPath,
       isDeleted: _transaction.isDeleted,
       isTitipan: _transaction.isTitipan,
@@ -927,6 +951,43 @@ class _EditTransactionScreenState extends State<_EditTransactionScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _buildInsetGroup(t.detailMain, [
+                if (_canEditType) ...[
+                  Text(
+                    t.transactionType,
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<String>(
+                      segments: [
+                        ButtonSegment(
+                          value: 'expense',
+                          icon: const Icon(Icons.north),
+                          label: Text(t.expense),
+                        ),
+                        ButtonSegment(
+                          value: 'income',
+                          icon: const Icon(Icons.south),
+                          label: Text(t.income),
+                        ),
+                      ],
+                      selected: {_type},
+                      showSelectedIcon: false,
+                      style: SegmentedButton.styleFrom(
+                        minimumSize: const Size(0, 56),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                        ),
+                      ),
+                      onSelectionChanged: _isSaving
+                          ? null
+                          : (s) => _changeType(s.first),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 if (_canEditAmount) ...[
                   TextFormField(
                     controller: _amountController,
@@ -992,7 +1053,7 @@ class _EditTransactionScreenState extends State<_EditTransactionScreen> {
                     textCapitalization: TextCapitalization.sentences,
                     textInputAction: TextInputAction.next,
                     decoration: InputDecoration(
-                      labelText: _transaction.type == 'income'
+                      labelText: _type == 'income'
                           ? t.descriptionIncome
                           : t.description,
                       prefixIcon: const Icon(Icons.edit_note),

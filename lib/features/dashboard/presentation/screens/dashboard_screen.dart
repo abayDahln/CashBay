@@ -313,7 +313,6 @@ class DashboardHomeState extends State<_DashboardHome> {
             if (i > 0) const Divider(height: 1, indent: 72),
             TransactionTile(
               transaction: recentTransactions[i],
-              showChevron: false,
               onTap: () => Navigator.push(
                 context,
                 fadeSlideRoute(

@@ -397,16 +397,16 @@ class _DebtDetailScreenState extends State<DebtDetailScreen> {
         height: 40,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: finance.income.withValues(alpha: 0.06),
+          color: finance.titipan.withValues(alpha: 0.06),
           border: Border.all(
-            color: finance.income.withValues(alpha: 0.3),
+            color: finance.titipan.withValues(alpha: 0.3),
             width: 1.5,
           ),
         ),
         child: Icon(
           isDebt ? Icons.arrow_downward : Icons.arrow_upward,
           size: 20,
-          color: finance.income,
+          color: finance.titipan,
         ),
       ),
       title: Text(
@@ -818,18 +818,18 @@ class _AddPaymentSheetState extends State<_AddPaymentSheet> {
                       shape: BoxShape.circle,
                       color: FinanceColors.of(
                         context,
-                      ).income.withValues(alpha: 0.06),
+                      ).titipan.withValues(alpha: 0.06),
                       border: Border.all(
                         color: FinanceColors.of(
                           context,
-                        ).income.withValues(alpha: 0.3),
+                        ).titipan.withValues(alpha: 0.3),
                         width: 1.5,
                       ),
                     ),
                     child: Icon(
                       _isDebt ? Icons.arrow_downward : Icons.arrow_upward,
                       size: 20,
-                      color: FinanceColors.of(context).income,
+                      color: FinanceColors.of(context).titipan,
                     ),
                   ),
                   const SizedBox(width: 16),

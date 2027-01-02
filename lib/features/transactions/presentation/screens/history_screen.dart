@@ -325,15 +325,12 @@ class HistoryScreenState extends State<HistoryScreen> {
   }
 
   Widget _tile(Transaction transaction) {
-    final t = L.of(context);
-    // The group header already carries the date, so the row shows the time and
-    // how it was paid instead.
-    final method = transaction.paymentMethod == 'ewallet' ? t.ewallet : t.cash;
-    final subtitle =
-        '${DateFormatter.formatTime(transaction.date)} • $method';
+    // The group header already carries the date, so the row shows the time;
+    // the payment method sits under the nominal.
     return TransactionTile(
       transaction: transaction,
-      subtitleOverride: subtitle,
+      showMethod: true,
+      subtitleOverride: DateFormatter.formatTime(transaction.date),
       onTap: () => Navigator.push(
         context,
         fadeSlideRoute(HistoryDetailScreen(transaction: transaction)),

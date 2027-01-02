@@ -993,6 +993,12 @@ abstract class L {
   /// **'Ubah Transaksi'**
   String get editTransaction;
 
+  /// No description provided for @transactionType.
+  ///
+  /// In id, this message translates to:
+  /// **'Tipe Transaksi'**
+  String get transactionType;
+
   /// No description provided for @deleteTransaction.
   ///
   /// In id, this message translates to:
@@ -1862,6 +1868,60 @@ abstract class L {
   /// In id, this message translates to:
   /// **'Pulihkan dari file backup'**
   String get importSub;
+
+  /// No description provided for @autoBackup.
+  ///
+  /// In id, this message translates to:
+  /// **'Backup Otomatis'**
+  String get autoBackup;
+
+  /// No description provided for @autoBackupSwitch.
+  ///
+  /// In id, this message translates to:
+  /// **'Backup harian'**
+  String get autoBackupSwitch;
+
+  /// No description provided for @autoBackupSub.
+  ///
+  /// In id, this message translates to:
+  /// **'Salin seluruh data ke folder backup setiap 24 jam'**
+  String get autoBackupSub;
+
+  /// No description provided for @backupFolder.
+  ///
+  /// In id, this message translates to:
+  /// **'Folder Backup'**
+  String get backupFolder;
+
+  /// No description provided for @backupFolderSub.
+  ///
+  /// In id, this message translates to:
+  /// **'Pilih folder tujuan (mis. Documents/CashBay)'**
+  String get backupFolderSub;
+
+  /// No description provided for @backupNow.
+  ///
+  /// In id, this message translates to:
+  /// **'Backup Sekarang'**
+  String get backupNow;
+
+  /// No description provided for @backupNowSub.
+  ///
+  /// In id, this message translates to:
+  /// **'Buat file backup terbaru'**
+  String get backupNowSub;
+
+  /// No description provided for @backupNever.
+  ///
+  /// In id, this message translates to:
+  /// **'Belum pernah backup'**
+  String get backupNever;
+
+  /// No description provided for @backupLastAt.
+  ///
+  /// In id, this message translates to:
+  /// **'Terakhir: {when}'**
+  String backupLastAt(String when);
 
   /// No description provided for @deleteAllData.
   ///

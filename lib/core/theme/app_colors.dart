@@ -13,7 +13,7 @@ class FinanceColors extends ThemeExtension<FinanceColors> {
   final Color transfer;
   final Color transferContainer;
   final Color onTransferContainer;
-  /// Titipan (deposit) accent — amber, distinct from income/expense.
+  /// Titipan (deposit) accent — orange, distinct from income/expense.
   final Color titipan;
 
   const FinanceColors({

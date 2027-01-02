@@ -59,7 +59,6 @@ class CashBayApp extends StatelessWidget {
               L.delegate,
               ...GlobalMaterialLocalizations.delegates,
             ],
-            debugShowCheckedModeBanner: false,
             home: const DashboardScreen(),
           );
           // Windows-only backstop for the engine's ui::AXTree desync bug: an
